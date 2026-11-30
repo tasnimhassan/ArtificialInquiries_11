@@ -281,6 +281,8 @@ function payload() {
     const v = $("#" + id).value.trim();
     if (v && term) o[term] = [{type: "literal", property_id: S.p[term], "@value": v}];
   }
+  if (S.enq && S.p["dcterms:isPartOf"]) o["dcterms:isPartOf"] = link("dcterms:isPartOf", S.enq);
+  if (S.ex11 && S.p["artinq:porteSur"]) o["artinq:porteSur"] = link("artinq:porteSur", S.ex11);
   return o;
 }
 
@@ -322,6 +324,7 @@ function resetForm() {
 $("#form").onsubmit = async ev => {
   ev.preventDefault();
   if (!S.ready) return say("Connectez-vous d’abord.", "err");
+  if (!S.enq && !$("#survey").hidden) return say("Choisis ou crée d’abord une enquête pour rattacher ta réflexion.", "err");
   try {
     if (S.editing) await api("/items/" + S.editing, "PUT", payload());
     else await api("/items", "POST", payload());
@@ -356,6 +359,8 @@ else {
   };
 }
 
+const withParams = u => u + (u.includes("?") ? "&" : "?") + (S.enq ? "enquete=" + S.enq + "&" : "") + "lang=" + S.lang;
+
 // ---------- Enquête : participant, enquête en cours, exercices ----------
 const today = () => { const d = new Date(); return String(d.getDate()).padStart(2, "0") + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + d.getFullYear(); };
 async function sha8(s) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(d)].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join(""); }
@@ -382,10 +387,15 @@ async function loadEnquetes() {
   const l = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Enquete"], per_page: 100, sort_by: "id", sort_order: "desc"});
   const sel = $("#enq"); sel.replaceChildren();
   const mine = it => S.part && (it["artinq:hasParticipant"] || []).some(v => Number(v.value_resource_id) === Number(S.part["o:id"]));
-  const mes = l.filter(mine);
-  mes.forEach(it => { const o = document.createElement("option"); o.value = it["o:id"]; o.textContent = it["o:title"]; sel.append(o); });
-  if (!mes.length) { const o = document.createElement("option"); o.value = ""; o.textContent = L().noEnq; sel.append(o); }
-  S.enq = mes.length ? Number(mes[0]["o:id"]) : null;
+  const add = it => { const o = document.createElement("option"); o.value = it["o:id"]; o.textContent = it["o:title"]; sel.append(o); };
+  const mes = l.filter(mine); mes.forEach(add);
+  const want = sessionStorage.getItem("artinq_enq");
+  if (want && !mes.some(i => String(i["o:id"]) === want)) {
+    try { const w = await api("/items/" + want); if (w && (w["@type"] || []).includes("artinq:Enquete")) add(w); } catch (e) { console.error(e); }
+  }
+  if (!sel.options.length) { const o = document.createElement("option"); o.value = ""; o.textContent = L().noEnq; sel.append(o); }
+  if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
+  S.enq = sel.value ? Number(sel.value) : null;
 }
 $("#enq").onchange = () => { S.enq = Number($("#enq").value); loadExos().catch(console.error); };
 
@@ -405,10 +415,12 @@ async function loadExos() {
   const box = $("#exos"); box.textContent = "";
   const ex = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Exercice"], per_page: 100, sort_by: "title", sort_order: "asc"});
   const done = new Set();
-  if (S.part && S.cl["artinq:Passation"] && S.p["artinq:realiseePar"]) {
-    const ps = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Passation"], "property[0][property]": S.p["artinq:realiseePar"], "property[0][type]": "res", "property[0][text]": S.part["o:id"], per_page: 100});
-    ps.forEach(p => (p["artinq:porteSur"] || []).forEach(v => done.add(Number(v.value_resource_id))));
+  if (S.enq && S.p["dcterms:isPartOf"] && S.p["artinq:porteSur"]) {
+    const rs = await api("/items", "GET", null, {"property[0][property]": S.p["dcterms:isPartOf"], "property[0][type]": "res", "property[0][text]": S.enq, per_page: 100});
+    rs.forEach(r => (r["artinq:porteSur"] || []).forEach(v => done.add(Number(v.value_resource_id))));
   }
+  const e11 = ex.find(it => /\b11\b/.test(it["o:title"]));
+  S.ex11 = e11 ? e11["o:id"] : 30;
   if (!ex.length) { box.innerHTML = '<p class="meta">Aucun exercice trouvé.</p>'; return; }
   ex.forEach(it => {
     const row = document.createElement("div"); row.className = "exo";
@@ -417,7 +429,7 @@ async function loadExos() {
     const st = document.createElement("span"); st.textContent = ok ? L().done : L().todo; st.className = ok ? "ok" : "meta";
     row.append(name, st);
     const lk = it["artinq:aPourExemple"] && it["artinq:aPourExemple"][0] && it["artinq:aPourExemple"][0]["@id"];
-    if (lk && /^https?:\/\//.test(lk)) { const a = document.createElement("a"); a.href = lk; a.target = "_blank"; a.rel = "noopener"; a.textContent = L().open; row.append(a); }
+    if (lk && /^https?:\/\//.test(lk)) { const a = document.createElement("a"); a.href = withParams(lk); a.target = "_blank"; a.rel = "noopener"; a.textContent = L().open; row.append(a); }
     box.append(row);
   });
 }
@@ -518,7 +530,7 @@ async function casReturn() {
     await init(); await load(); unlock(); setWriteMode(true);
     $("#idstate").textContent = "Identité : CAS Paris 8 (" + d.user + ")";
     $("#conn").open = false;
-    await survey(d.user, "CAS Paris 8");
+    await survey(d.user, "CAS paris 8");
     say("Connecté avec le CAS Paris 8 : tu peux créer, modifier et supprimer des réflexions.", "ok");
   } catch (e) { S.auth = null; S.token = null; lock(); say("Connexion CAS Paris 8 impossible : " + e.message, "err"); }
 }
@@ -527,6 +539,12 @@ lock(); setWriteMode(false);
 $("#base").value = location.hostname === "localhost" ? "http://localhost/omeka-s-4.2.1/omeka-s/api" : "https://humanum-p8.fr/omk_artificialinquiries/api";
 
 try { const s = JSON.parse(sessionStorage.getItem("omk") || "null"); if (s) { $("#kid").value = s.i; $("#kcred").value = s.c; $("#omail").value = s.e || ""; $("#login").click(); } } catch (e) {}
+// Convention de la classe : ?enquete=<id>&lang=<fr|en> dans l’adresse (conservés pendant la connexion CAS)
+const UP = new URLSearchParams(location.search);
+if (UP.get("enquete")) sessionStorage.setItem("artinq_enq", UP.get("enquete"));
+if (UP.get("lang")) sessionStorage.setItem("artinq_lang", UP.get("lang"));
+const savedLang = sessionStorage.getItem("artinq_lang");
+if (savedLang === "fr" || savedLang === "en") { S.lang = savedLang; $("#lang").value = savedLang; }
 resetForm(); applyLang();
 casReturn();
 </script>
