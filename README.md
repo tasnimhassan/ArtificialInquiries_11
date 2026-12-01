@@ -70,12 +70,9 @@ omk.sql                           export de la base locale (à ajouter après le
 3. **Firebase** : activer Google et GitHub, ajouter `tasnimhassan.github.io` aux domaines autorisés.
 4. **Omeka S** : clés API dans Utilisateurs → ton compte → Clés API.
 
-## 6. Sécurité
 
-Aucune clé API ni aucun mot de passe ne doit être publié dans ce dépôt. Les clés du projet sont des **secrets Cloudflare**.
-Les constantes `KEY_IDENTITY` et `KEY_CREDENTIAL` de `worker.js` doivent rester vides.
 
-## 7. État d'avancement
+## 6. État d'avancement
 
 - Testé : connexion à la base commune par clés API, lecture, CRUD sur la base locale, connexion Google.
 - À vérifier : création, modification, suppression sur la base commune ; GitHub ; CAS ; tableau « Fait / À faire » ; relations avec les autres exercices.
