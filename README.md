@@ -75,5 +75,5 @@ omk.sql                           export de la base locale (à ajouter après le
 ## 6. État d'avancement
 
 - Testé : connexion à la base commune par clés API, lecture, CRUD sur la base locale, connexion Google.
-- À vérifier : création, modification, suppression sur la base commune ; GitHub ; CAS ; tableau « Fait / À faire » ; relations avec les autres exercices.
-- Limite : la dictée enregistre la transcription, pas l'audio.
+- vérifier : création, modification, suppression sur la base commune ; GitHub ; CAS ; tableau « Fait / À faire » ; relations avec les autres exercices.
+
