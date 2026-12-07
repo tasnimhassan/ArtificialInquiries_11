@@ -196,7 +196,7 @@ const T = {
 const S = {p: {}, cl: {}, cls: 0, tpl: 0, editing: null, ready: false, token: null, fb: null, lang: "fr", part: null, enq: null, acct: null, ownedEnqIds: new Set(), concepts: [], pending: 0};
 const L = () => T[S.lang];
 const allQ = () => Object.values(T.fr.Q).concat(Object.values(T.en.Q));
-const canWrite = () => ["cas", "github.com", "google.com", "firebase"].includes(S.auth);
+const canWrite = () => ["cas", "github.com", "google.com", "firebase", "local"].includes(S.auth);
 // Chaque champ essaie d’abord le terme de la base commune, puis celui de la base locale.
 const CAND = {title: ["dcterms:title"], date: ["artinq:date", "artinq:dateSaisie"], type: ["artinq:type", "artinq:typeReflexion"], question: ["artinq:description", "artinq:question"], texte: ["artinq:texte"], version: ["artinq:version"]};
 const FIELDS = {};
@@ -217,8 +217,8 @@ function setWriteMode(on) {
   $("#enqnew").disabled = !on;
   $("#writenote").textContent = on ? "" : "Lecture seule. Ajoute tes clés API (onglet Omeka S) pour enregistrer, modifier ou supprimer.";
 }
-const lock = () => document.body.classList.add("locked");
-const unlock = () => document.body.classList.remove("locked");
+const lock = () => { document.body.classList.add("locked"); $("#view-tabs").hidden = true; };
+const unlock = () => { document.body.classList.remove("locked"); $("#view-tabs").hidden = false; };
 function say(t, cls) { const m = $("#msg"); m.textContent = t; m.className = cls || ""; }
 
 function endpoint(path, params = {}) {
@@ -447,13 +447,12 @@ async function sha8(s) { const d = await crypto.subtle.digest("SHA-256", new Tex
 
 // Récupère le participant correspondant à la connexion, ou le crée
 async function startSurvey(account, service) {
-  if (!S.cl["artinq:Enquete"] || !S.cl["artinq:Participant"] || !S.p["foaf:account"]) { $("#survey").hidden = true; return; }
+  if (!S.cl["artinq:Enquete"] || !S.cl["artinq:Participant"] || !S.p["artinq:login"]) { $("#survey").hidden = true; return; }
   S.acct = {account, service}; S.part = null;
-  const found = (await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Participant"], "property[0][property]": S.p["foaf:account"], "property[0][type]": "eq", "property[0][text]": account, per_page: 50}))
-    .filter(it => val(it, "foaf:accountServiceHomepage").toLowerCase() === service.toLowerCase());
+  const found = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Participant"], "property[0][property]": S.p["artinq:login"], "property[0][type]": "eq", "property[0][text]": account, per_page: 50});
   if (found.length) S.part = found[0];
   else if (canWrite()) S.part = await api("/items", "POST", {"o:resource_class": {"o:id": S.cl["artinq:Participant"]}, "o:is_public": true,
-    "dcterms:title": lit("dcterms:title", account + " - " + service), "foaf:account": lit("foaf:account", account), "foaf:accountServiceHomepage": lit("foaf:accountServiceHomepage", service)});
+    "dcterms:title": lit("dcterms:title", account), "artinq:login": lit("artinq:login", account)});
   if (S.part && (!Number.isInteger(Number(S.part["o:id"])) || Number(S.part["o:id"]) <= 0)) throw new Error("L’identifiant du participant est absent ou invalide.");
   $("#who").textContent = S.part ? "Participant : " + (S.part["o:title"] || account) + " (n° " + S.part["o:id"] + ")" : "Participant non enregistré : connecte-toi avec un compte autorisé à écrire.";
   $("#title").value = account;
@@ -481,7 +480,7 @@ $("#enq").onchange = () => { S.enq = Number($("#enq").value); loadExos().catch(c
 $("#enqnew").onclick = async () => {
   if (!S.part || !canWrite()) return say("Connecte-toi avec un compte autorisé à écrire pour créer une enquête.", "err");
   try {
-    const name = val(S.part, "foaf:account") || S.acct.account;
+    const name = val(S.part, "artinq:login") || S.acct.account;
     const it = await api("/items", "POST", {"o:resource_class": {"o:id": S.cl["artinq:Enquete"]}, "o:is_public": true,
       "dcterms:title": lit("dcterms:title", "Enquête faite par " + name + " le " + today()), "artinq:hasParticipant": link("artinq:hasParticipant", S.part["o:id"])});
     await loadEnquetes(); $("#enq").value = it["o:id"]; S.enq = it["o:id"];
@@ -541,10 +540,10 @@ $("#login").onclick = async () => {
     S.auth = "local";
     await init(); await load();
     sessionStorage.setItem("omk", JSON.stringify({b: $("#base").value, i: $("#kid").value, c: $("#kcred").value, e: $("#omail").value}));
-    unlock(); setWriteMode(false);
+    unlock(); setWriteMode(true);
     $("#conn").open = false;
     await survey("omeka-" + await sha8($("#kid").value.trim()), "Omeka S");
-    say("Clés API validées : lecture seule dans cette version. Pour créer, modifier ou supprimer avec contrôle de propriété, utilise Google, GitHub ou CAS.", "ok");
+    say("Connecté avec Omeka S : tu peux créer, modifier, supprimer et créer de nouvelles versions de tes réflexions.", "ok");
   } catch (e) { S.auth = null; lock(); setWriteMode(false); say("Tes clés sont valides, mais les réflexions n’ont pas pu être chargées : " + e.message, "err"); }
 };
 $("#logout").onclick = () => {
@@ -636,6 +635,7 @@ async function casReturn() {
 }
 
 lock(); setWriteMode(false);
+$("#view-tabs").hidden = true;
 $("#base").value = location.hostname === "localhost" ? "http://localhost/omeka-s-4.2.1/omeka-s/api" : "https://humanum-p8.fr/omk_artificialinquiries/api";
 
 try { const s = JSON.parse(sessionStorage.getItem("omk") || "null"); if (s) { $("#kid").value = s.i; $("#kcred").value = s.c; $("#omail").value = s.e || ""; $("#login").click(); } } catch (e) {}
