@@ -626,21 +626,32 @@ async function loadExos() {
 $("#login").onclick = async () => {
   if (!$("#kid").value.trim() || !$("#kcred").value.trim()) return say("Renseigne tes deux clés API pour te connecter.", "err");
   say("Vérification de tes clés…");
-  let omekaUser;
-  try { omekaUser = await api("/users/me", "GET"); }
-  catch (e) {
+  let omekaUser = null, omekaName = "";
+  try {
+    // Le module Guest expose d'abord /guest/me. /users/me est conservé
+    // comme route de compatibilité sur les installations plus anciennes.
+    try { omekaUser = await api("/guest/me", "GET"); }
+    catch (guestError) {
+      if (![404, 405].includes(guestError.status)) throw guestError;
+      omekaUser = await api("/users/me", "GET");
+    }
+    let omekaProfile = omekaUser && (omekaUser.data?.user || omekaUser.data || omekaUser);
+    if (omekaProfile && omekaProfile.data) omekaProfile = omekaProfile.data.user || omekaProfile.data;
+    omekaName = omekaProfile && (omekaProfile["o:name"] || omekaProfile.name || omekaProfile.username) || "";
+    if (!omekaName) throw Object.assign(new Error("Le serveur n’a pas renvoyé le profil Omeka."), {status: 502});
+  } catch (e) {
     S.auth = null; lock(); setWriteMode(false);
-    return say(e.status === 401 || e.status === 403 ? "Clés API refusées. Vérifie ton key identity et ton key credential." : "Impossible de récupérer ton nom Omeka. L’API /users/me doit être disponible (module Guest) et tes clés valides. Détail : " + e.message, "err");
+    if ([404, 405].includes(e.status)) {
+      return say("Connexion Omeka impossible : le module Omeka S Guest doit être installé et activé sur humanum-p8.fr, avec ton rôle autorisé dans sa configuration API. La route /users/me seule n’est pas disponible sur ce serveur.", "err");
+    }
+    return say(e.status === 401 || e.status === 403 ? "Clés API refusées ou rôle non autorisé par le module Guest. Vérifie key identity, key credential et les rôles autorisés dans Guest." : "Impossible de vérifier tes clés Omeka : " + e.message, "err");
   }
-  const omekaProfile = omekaUser && (omekaUser.data?.user || omekaUser.data || omekaUser);
-  const omekaName = omekaProfile && (omekaProfile["o:name"] || omekaProfile.name || omekaProfile.username);
-  if (!omekaName) return say("Le profil Omeka ne contient pas de nom de compte (o:name).", "err");
   try {
     S.auth = "local";
     await init();
     sessionStorage.setItem("omk", JSON.stringify({b: $("#base").value, i: $("#kid").value, c: $("#kcred").value}));
     setWriteMode(true);
-    await survey("omeka-" + await sha8($("#kid").value.trim()), "Omeka S", omekaName);
+    await survey("omeka-" + omekaAccountHash, "Omeka S", omekaName);
     say("Connecté avec Omeka S : tes réflexions sont indépendantes des enquêtes.", "ok");
   } catch (e) { S.auth = null; lock(); setWriteMode(false); say("Tes clés sont valides, mais le profil ou les réflexions n’ont pas pu être chargés : " + e.message, "err"); }
 };
