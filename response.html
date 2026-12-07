@@ -704,9 +704,10 @@ $("#logout").onclick = () => {
   ids.forEach(i => $("#" + i).hidden = false);
   $("#gh").onclick = () => go(new firebase.auth.GithubAuthProvider());
   $("#gg").onclick = () => go(new firebase.auth.GoogleAuthProvider());
-  $("#idout").onclick = () => auth.signOut();
+  $("#idout").onclick = () => { if (S.auth === "cas") casLogout(); else auth.signOut(); };
   auth.onAuthStateChanged(async u => {
-    ids.forEach(i => $("#" + i).hidden = !!u); $("#idout").hidden = !u;
+    ids.forEach(i => $("#" + i).hidden = !!u); $("#idout").hidden = !u && S.auth !== "cas";
+    if (!u && S.auth === "cas") return; // session CAS en cours : on garde son état et son bouton
     bar.textContent = u ? "Identité : " + (u.displayName || u.email || "connecté") : "Identité : non connecté.";
     if (u) {
       if (S.auth === "local") return;
@@ -761,11 +762,21 @@ async function casReturn() {
       S.auth = "cas"; S.token = d.token;
       await init(); unlock(); setWriteMode(true);
       $("#idstate").textContent = "Identité : CAS Paris 8 (" + d.user + ")";
+      $("#idout").hidden = false; if (!$("#idout").onclick) $("#idout").onclick = casLogout;
       $("#conn").open = false;
       await survey(d.user, "CAS paris 8", d.user);
     });
     say("Connecté avec le CAS Paris 8 : tu peux créer, modifier et supprimer tes réflexions.", "ok");
   } catch (e) { S.auth = null; S.token = null; lock(); say("Connexion CAS Paris 8 impossible : " + e.message, "err"); }
+}
+
+// Déconnexion du CAS Paris 8 : on efface la session locale puis on ferme la session CAS de l’université
+function casLogout() {
+  S.auth = null; S.token = null; S.part = null; S.enq = null; S.surveyOn = false; S.items = []; S.myEnq = new Set(); S.name = ""; S.acct = null; S.ready = false;
+  lock(); setWriteMode(false); $("#idout").hidden = true; $("#idstate").textContent = "Identité : non connecté.";
+  $("#list").innerHTML = '<p class="meta">Connectez-vous pour afficher les réflexions.</p>';
+  $("#conn").open = true; say("Déconnecté du CAS Paris 8.");
+  location.assign("https://cas.univ-paris8.fr/cas/logout?service=" + encodeURIComponent(location.origin + location.pathname));
 }
 
 lock(); setWriteMode(false);
