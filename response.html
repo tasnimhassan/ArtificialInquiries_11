@@ -53,6 +53,7 @@ body.locked main{display:none}
 
 #msg:not(:empty){margin:.75rem auto 0;width:min(68rem,calc(100% - 2rem));padding:.7rem 1rem;border:1px solid var(--line);border-left-width:5px;border-radius:8px;background:var(--card)}
 #msg.err{border-color:var(--bad)}#msg.ok{border-color:var(--ok)}
+#msg:not(:empty){position:sticky;top:.5rem;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.18)}
 .item{border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:.75rem;background:var(--bg)}
 .item:first-of-type{border-top:1px solid var(--line)}
 .item h3{font:600 1.1rem/1.3 Georgia,serif}
@@ -64,6 +65,11 @@ button:hover:not(:disabled){filter:brightness(.95)}
 #langbar label{margin:0}
 #langbar select{width:auto}
 #survey{grid-column:1/-1}
+dialog#busy{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:1.5rem;min-width:min(20rem,85vw);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+dialog#busy::backdrop{background:rgba(0,0,0,.35)}
+#survey[hidden],#shared-panel[hidden],#my-panel[hidden]{display:none}
+#view-tabs button[aria-pressed="true"]{background:var(--nav);color:var(--navink)}
+#form-panel{grid-column:1/-1}
 #survey h3{font:600 1.05rem/1.3 Georgia,serif;margin:1rem 0 .4rem}
 .exo{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;padding:.5rem 0;border-top:1px solid var(--line)}
 .exo span:first-child{flex:1;min-width:10rem}
@@ -74,6 +80,7 @@ button:hover:not(:disabled){filter:brightness(.95)}
   <div id="langbar"><label for="lang">Langue / Language</label><select id="lang"><option value="fr">Français</option><option value="en">English</option></select></div>
   <h1 data-i18n="h1">Ex11 – Tracking Shifts</h1>
   <p data-i18n="intro">Notez comment votre pratique des LLM a évolué et ce qui est resté constant. Chaque réponse est enregistrée comme un item « Réflexion » dans Omeka S.</p>
+  <p><a href="https://hal.science/hal-05327878" target="_blank" rel="noopener">Consulter le vademecum Artificial Inquiries</a></p>
 </header>
 
 <details id="conn" open>
@@ -117,7 +124,13 @@ button:hover:not(:disabled){filter:brightness(.95)}
 
   <div class="row"><span id="idstate" class="lead">Identité : non connecté.</span><button id="idout" hidden>Se déconnecter</button></div>
 </details>
-<div id="msg" role="status"></div>
+<div id="msg" role="status" aria-live="polite"></div>
+<dialog id="busy" aria-label="Traitement en cours"><p>Traitement en cours…</p><progress></progress></dialog>
+<div class="row" id="view-tabs" style="max-width:68rem;margin:1rem auto;padding:0 1rem">
+  <button type="button" data-view="my-panel">Mes réflexions</button>
+  <button type="button" data-view="shared-panel">Voir les réflexions</button>
+  <button type="button" data-view="survey">Enquête en cours</button>
+</div>
 
 <main>
   <section id="survey" hidden>
@@ -129,11 +142,11 @@ button:hover:not(:disabled){filter:brightness(.95)}
     <div id="exos"></div>
   </section>
 
-  <section>
+  <section id="form-panel">
     <h2 id="ftitle">Nouvelle réflexion</h2>
     <p id="writenote" class="lead"></p>
     <form id="form" autocomplete="off">
-      <label for="title" data-i18n="l_title">Titre</label><input id="title" required>
+      <label for="title" data-i18n="l_title">Titre (automatique)</label><input id="title" readonly aria-readonly="true">
       <label for="type" data-i18n="l_type">Type</label>
       <select id="type"><option value="EVOLUTION" data-i18n="o_evo">Évolution</option><option value="CONSTANCE" data-i18n="o_con">Constance</option></select>
       <label for="question" data-i18n="l_question">Question</label><input id="question">
@@ -144,9 +157,13 @@ button:hover:not(:disabled){filter:brightness(.95)}
       <div class="row"><button class="main" type="submit" id="save">Enregistrer</button><button type="button" id="fresh">Nouvelle réflexion</button></div>
     </form>
   </section>
-  <section>
+  <section id="my-panel">
+    <h2>Mes réflexions</h2>
+    <div id="list"><p class="meta">Connectez-vous pour afficher vos réflexions.</p></div>
+  </section>
+  <section id="shared-panel">
     <h2 data-i18n="h_list">Réflexions de la base commune</h2>
-    <div id="list"><p class="meta">Connectez-vous pour afficher les réflexions.</p></div>
+    <div id="shared-list"><p class="meta">Connectez-vous pour afficher les réflexions partagées.</p></div>
   </section>
 </main>
 
@@ -176,10 +193,10 @@ const T = {
     done: "Done", todo: "To do", open: "Open the exercise", dict: "Dictate", dictStop: "Stop dictation", noEnq: "No survey yet: create one",
     Q: {EVOLUTION: "How has your practice evolved?", CONSTANCE: "What aspects of your practice have remained consistent?"}}
 };
-const S = {p: {}, cl: {}, cls: 0, tpl: 0, editing: null, ready: false, token: null, fb: null, lang: "fr", part: null, enq: null, acct: null};
+const S = {p: {}, cl: {}, cls: 0, tpl: 0, editing: null, ready: false, token: null, fb: null, lang: "fr", part: null, enq: null, acct: null, ownedEnqIds: new Set(), concepts: [], pending: 0};
 const L = () => T[S.lang];
 const allQ = () => Object.values(T.fr.Q).concat(Object.values(T.en.Q));
-const canWrite = () => ["local", "cas", "github.com", "google.com", "firebase"].includes(S.auth);
+const canWrite = () => ["cas", "github.com", "google.com", "firebase"].includes(S.auth);
 // Chaque champ essaie d’abord le terme de la base commune, puis celui de la base locale.
 const CAND = {title: ["dcterms:title"], date: ["artinq:date", "artinq:dateSaisie"], type: ["artinq:type", "artinq:typeReflexion"], question: ["artinq:description", "artinq:question"], texte: ["artinq:texte"], version: ["artinq:version"]};
 const FIELDS = {};
@@ -192,7 +209,7 @@ function applyLang() {
   $("#ftitle").textContent = S.editing ? L().h_edit + S.editing : L().h_new;
   $("#save").textContent = S.editing ? L().save2 : L().save;
   const q = $("#question");
-  if (!q.value || allQ().includes(q.value)) q.value = L().Q[$("#type").value];
+  if (!q.value || allQ().includes(q.value)) q.value = questionForType($("#type").value);
 }
 
 function setWriteMode(on) {
@@ -227,26 +244,30 @@ async function api(path, method = "GET", body, params) {
   const hd = {};
   if (body) { hd["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
   if (PROXY) {
-    if (S.auth === "cas" && S.token) hd["Authorization"] = "Bearer " + S.token; // session CAS : le Worker écrit avec les clés du projet
-    else if (S.fb && S.auth !== "local") hd["Authorization"] = "Bearer " + await S.fb.getIdToken(); // session Google / GitHub (jeton renouvelé automatiquement)
+    if (S.auth === "cas" && S.token) hd["Authorization"] = "Bearer " + S.token;
+    else if (S.fb && S.auth !== "local") hd["Authorization"] = "Bearer " + await S.fb.getIdToken();
     else { hd["X-Omeka-Key-Identity"] = $("#kid").value; hd["X-Omeka-Key-Credential"] = $("#kcred").value; }
   }
   if (Object.keys(hd).length) opt.headers = hd;
-  let r;
-  try { r = await fetch(endpoint(path, params), opt); }
-  catch (e) { console.error(path, e); throw Object.assign(new Error("Impossible de joindre le serveur. Vérifie ta connexion internet et ouvre la page depuis son adresse GitHub Pages, puis réessaie."), {status: 0}); }
-  if (!r.ok) {
-    let detail = "";
-    try {
-      const j = JSON.parse(await r.text());
-      detail = j.message || (j.errors && (typeof j.errors === "string" ? j.errors : Object.values(j.errors).flat().map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ; "))) || "";
-    } catch (e) {}
-    console.error(method, path, r.status, detail);
-    if (r.status === 500 && /pas configuré pour l’écriture/.test(detail)) throw Object.assign(new Error("Le Worker Cloudflare n’a pas encore les clés Omeka du projet (secrets OMEKA_KEY_IDENTITY et OMEKA_KEY_CREDENTIAL). En attendant, utilise tes clés API dans l’onglet Omeka S."), {status: 500});
-    throw Object.assign(new Error(friendly(r.status) + (detail ? " [" + r.status + " : " + detail + "]" : " [" + r.status + "]")), {status: r.status});
+  S.pending++;
+  const busy = $("#busy");
+  if (busy && !busy.open) busy.showModal();
+  try {
+    let r;
+    try { r = await fetch(endpoint(path, params), opt); }
+    catch (e) { console.error(path, e); throw Object.assign(new Error("Impossible de joindre le serveur. Vérifie ta connexion internet et ouvre la page depuis son adresse GitHub Pages, puis réessaie."), {status: 0}); }
+    if (!r.ok) {
+      let detail = "";
+      try { const j = JSON.parse(await r.text()); detail = j.message || (j.errors && (typeof j.errors === "string" ? j.errors : Object.values(j.errors).flat().map(x => typeof x === "string" ? x : JSON.stringify(x)).join(" ; "))) || ""; } catch (e) {}
+      console.error(method, path, r.status, detail);
+      if (r.status === 500 && /pas configuré pour l’écriture/.test(detail)) throw Object.assign(new Error("Le Worker Cloudflare n’a pas encore les clés Omeka du projet (secrets OMEKA_KEY_IDENTITY et OMEKA_KEY_CREDENTIAL)."), {status:500});
+      throw Object.assign(new Error(friendly(r.status) + (detail ? " [" + r.status + " : " + detail + "]" : " [" + r.status + "]")), {status:r.status});
+    }
+    const t = await r.text(); return t ? JSON.parse(t) : null;
+  } finally {
+    S.pending = Math.max(0, S.pending - 1);
+    if (S.pending === 0 && busy && busy.open) busy.close();
   }
-  const t = await r.text();
-  return t ? JSON.parse(t) : null;
 }
 
 async function init() {
@@ -267,6 +288,24 @@ async function init() {
   if (!cls || !tpl || !S.p["artinq:texte"]) throw new Error("Vocabulaire artinq ou modèle « Réflexion » introuvable dans cet Omeka S.");
   S.cls = cls; S.tpl = tpl["o:id"]; S.ready = true;
   for (const [id, c] of Object.entries(CAND)) FIELDS[id] = c.find(t => S.p[t]);
+  await loadReflectionTypes();
+}
+
+// Requête Omeka : concepts dont skos:broader pointe vers le concept « Type de réflexion ».
+async function loadReflectionTypes() {
+  const select = $("#type");
+  if (!S.p["skos:broader"]) return;
+  try {
+    const parents = await api("/items", "GET", null, {search:"Type de réflexion", per_page:100});
+    const parent = parents.find(x => (x["o:title"] || "").trim().toLowerCase() === "type de réflexion");
+    if (!parent) return;
+    const children = await api("/items", "GET", null, {"property[0][property]":S.p["skos:broader"], "property[0][type]":"res", "property[0][text]":parent["o:id"], per_page:100});
+    if (!children.length) return;
+    S.concepts = children;
+    select.replaceChildren();
+    children.sort((a,b)=>(a["o:title"]||"").localeCompare(b["o:title"]||"","fr"));
+    children.forEach(item => { const o=document.createElement("option"); o.value=item["o:title"]; o.textContent=item["o:title"]; select.append(o); });
+  } catch (e) { console.warn("Liste des concepts indisponible :", e); }
 }
 
 const val = (it, term) => term && (it[term] && it[term][0] && it[term][0]["@value"]) || "";
@@ -278,7 +317,7 @@ const link = (term, id) => [{type: "resource", property_id: S.p[term], value_res
 function payload() {
   const o = {"o:resource_class": {"o:id": S.cls}, "o:resource_template": {"o:id": S.tpl}, "o:is_public": true};
   for (const [id, term] of Object.entries(FIELDS)) {
-    const v = $("#" + id).value.trim();
+    const v = id === "title" ? (S.acct?.account || "Participant") : $("#" + id).value.trim();
     if (v && term) o[term] = [{type: "literal", property_id: S.p[term], "@value": v}];
   }
   if (S.enq && S.p["dcterms:isPartOf"]) o["dcterms:isPartOf"] = link("dcterms:isPartOf", S.enq);
@@ -286,36 +325,67 @@ function payload() {
   return o;
 }
 
-// READ
+// READ : distingue les réflexions personnelles (liées à une enquête du participant)
+// des réflexions consultables dans la base commune.
 async function load() {
-  const items = await api("/items", "GET", null, {resource_template_id: S.tpl, sort_by: "id", sort_order: "desc", per_page: 50});
-  const box = $("#list"); box.textContent = "";
-  if (!items.length) { box.innerHTML = '<p class="meta">Aucune réflexion pour l’instant. Remplissez le formulaire pour créer la première.</p>'; return; }
+  const items = await api("/items", "GET", null, {resource_template_id: S.tpl, sort_by: "id", sort_order: "desc", per_page: 100});
+  const ownIds = S.ownedEnqIds || new Set();
+  const suggestions = [...new Set(items.map(it => val(it, FIELDS.question)).filter(Boolean))].slice(0,100);
+  let dl = $("#question-suggestions"); if (!dl) { dl=document.createElement("datalist"); dl.id="question-suggestions"; $("#question").setAttribute("list",dl.id); document.body.append(dl); }
+  dl.replaceChildren(); suggestions.forEach(v => { const o=document.createElement("option"); o.value=v; dl.append(o); });
+  const mine = items.filter(it => (it["dcterms:isPartOf"] || []).some(v => ownIds.has(Number(v.value_resource_id))));
+  const shared = items.filter(it => !mine.includes(it));
+  renderReflections(mine, $("#list"), true);
+  renderReflections(shared, $("#shared-list"), false);
+}
+function renderReflections(items, box, editable) {
+  box.replaceChildren();
+  if (!items.length) { const p = document.createElement("p"); p.className = "meta"; p.textContent = editable ? "Aucune réflexion personnelle pour l’instant." : "Aucune autre réflexion disponible."; box.append(p); return; }
   items.forEach(it => {
     const d = document.createElement("div"); d.className = "item";
     const h = document.createElement("h3"); h.textContent = val(it, "dcterms:title") || "(sans titre)";
     const m = document.createElement("div"); m.className = "meta";
-    m.textContent = [val(it, FIELDS.type), val(it, FIELDS.date), "version " + (val(it, FIELDS.version) || "1")].join(" – ");
+    m.textContent = [val(it, FIELDS.type), val(it, FIELDS.date), "version " + (val(it, FIELDS.version) || "1")].filter(Boolean).join(" – ");
     const p = document.createElement("p"); p.textContent = val(it, FIELDS.texte);
     const b = document.createElement("div"); b.className = "row";
-    const e = document.createElement("button"); e.textContent = "Modifier"; e.onclick = () => edit(it);
-    const x = document.createElement("button"); x.textContent = "Supprimer"; x.className = "del"; x.onclick = () => remove(it);
-    if (canWrite()) b.append(e, x);
+    if (editable && canWrite()) {
+      const e = document.createElement("button"); e.textContent = "Modifier"; e.onclick = () => edit(it);
+      const v = document.createElement("button"); v.textContent = "Nouvelle version"; v.onclick = () => newVersion(it);
+      const x = document.createElement("button"); x.textContent = "Supprimer"; x.className = "del"; x.onclick = () => remove(it);
+      b.append(e, v, x);
+    }
     d.append(h, m, p, b); box.append(d);
   });
 }
-
 function edit(it) {
   S.editing = it["o:id"];
-  for (const [id, term] of Object.entries(FIELDS)) $("#" + id).value = term ? val(it, term) : "";
+  for (const [id, term] of Object.entries(FIELDS)) if (id !== "title") $("#" + id).value = term ? val(it, term) : "";
+  $("#title").value = S.acct?.account || val(it, "dcterms:title");
   if (!$("#type").value) $("#type").value = "EVOLUTION";
   $("#ftitle").textContent = L().h_edit + S.editing;
   $("#save").textContent = L().save2;
   scrollTo({top: 0, behavior: "smooth"});
 }
+async function newVersion(it) {
+  if (!canWrite()) return say("Connecte-toi pour créer une nouvelle version.", "err");
+  try {
+    const current = Number(val(it, FIELDS.version) || 1);
+    const clone = {"o:resource_class":{"o:id":S.cls}, "o:resource_template":{"o:id":S.tpl}, "o:is_public":true};
+    for (const [id, term] of Object.entries(FIELDS)) {
+      if (!term) continue;
+      const value = id === "title" ? (S.acct?.account || val(it, term)) : (id === "version" ? String(current + 1) : val(it, term));
+      if (value !== "") clone[term] = [{type:"literal", property_id:S.p[term], "@value":value}];
+    }
+    const surveyRel = (it["dcterms:isPartOf"] || [])[0];
+    if (surveyRel && S.p["dcterms:isPartOf"]) clone["dcterms:isPartOf"] = [{type:"resource",property_id:S.p["dcterms:isPartOf"],value_resource_id:Number(surveyRel.value_resource_id)}];
+    if (S.ex11 && S.p["artinq:porteSur"]) clone["artinq:porteSur"] = link("artinq:porteSur", S.ex11);
+    await api("/items", "POST", clone);
+    say("Nouvelle version créée (version " + (current + 1) + ").", "ok"); await load();
+  } catch(e) { say("Impossible de créer la nouvelle version : " + e.message, "err"); }
+}
 
 function resetForm() {
-  S.editing = null; $("#form").reset();
+  S.editing = null; $("#form").reset(); $("#title").value = S.acct?.account || "";
   $("#question").value = L().Q.EVOLUTION; $("#date").value = new Date().toISOString().slice(0, 10);
   $("#ftitle").textContent = L().h_new; $("#save").textContent = L().save;
 }
@@ -324,39 +394,49 @@ function resetForm() {
 $("#form").onsubmit = async ev => {
   ev.preventDefault();
   if (!S.ready) return say("Connectez-vous d’abord.", "err");
-  if (!S.enq && !$("#survey").hidden) return say("Choisis ou crée d’abord une enquête pour rattacher ta réflexion.", "err");
+  if (canWrite() && !S.enq) {
+    $("#survey").hidden = false;
+    document.querySelector('#view-tabs [data-view="survey"]').click();
+    return say("Choisis ou crée d’abord une enquête dans l’onglet « Enquête en cours » pour rattacher ta réflexion.", "err");
+  }
   try {
     if (S.editing) await api("/items/" + S.editing, "PUT", payload());
     else await api("/items", "POST", payload());
     say(S.editing ? "Réflexion modifiée." : "Réflexion enregistrée.", "ok");
-    resetForm(); await load();
+    resetForm(); await load(); if (!$("#survey").hidden) loadExos().catch(console.error);
   } catch (e) { say("Échec de l’enregistrement : " + e.message, "err"); }
 };
 
 // DELETE
 async function remove(it) {
   if (!confirm("Supprimer « " + (val(it, "dcterms:title") || it["o:id"]) + " » ?")) return;
-  try { await api("/items/" + it["o:id"], "DELETE"); say("Réflexion supprimée.", "ok"); await load(); }
+  try { await api("/items/" + it["o:id"], "DELETE"); say("Réflexion supprimée.", "ok"); await load(); if (!$("#survey").hidden) loadExos().catch(console.error); }
   catch (e) { say("Échec de la suppression : " + e.message, "err"); }
 }
 
-$("#type").onchange = () => { const q = $("#question"); if (!q.value || allQ().includes(q.value)) q.value = L().Q[$("#type").value]; };
+function questionForType(v) { return /const|remain|constant/i.test(v) ? L().Q.CONSTANCE : L().Q.EVOLUTION; }
+$("#type").onchange = () => { const q = $("#question"); if (!q.value || allQ().includes(q.value)) q.value = questionForType($("#type").value); };
 $("#fresh").onclick = resetForm;
 $("#lang").onchange = () => { S.lang = $("#lang").value; applyLang(); if (S.ready && !$("#survey").hidden) loadExos().catch(console.error); };
 
-// Dictée vocale : la transcription est écrite dans la réponse (l’audio n’est pas conservé)
+// Dictée vocale pour tous les champs de texte libre (la transcription seule est conservée).
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SR) $("#dict").hidden = true;
 else {
-  let rec = null;
-  $("#dict").onclick = () => {
-    if (rec) { rec.stop(); return; }
-    rec = new SR(); rec.lang = S.lang === "en" ? "en-US" : "fr-FR"; rec.continuous = true; rec.interimResults = false;
-    rec.onresult = e => { const t = [...e.results].slice(e.resultIndex).map(r => r[0].transcript).join(" "); $("#texte").value = ($("#texte").value + " " + t).trim(); };
-    rec.onerror = () => say("La dictée n’a pas fonctionné : vérifie l’autorisation du micro dans le navigateur.", "err");
-    rec.onend = () => { rec = null; delete $("#dict").dataset.on; $("#dict").textContent = L().dict; };
-    rec.start(); $("#dict").dataset.on = "1"; $("#dict").textContent = L().dictStop;
-  };
+  let activeRec = null, activeButton = null;
+  document.querySelectorAll('#form input:not([type="date"]):not([type="number"]):not([readonly]), #form textarea').forEach(field => {
+    if (field.id === "title") return;
+    const button = field.id === "texte" ? $("#dict") : document.createElement("button");
+    if (field.id !== "texte") { button.type = "button"; button.textContent = "Dicter"; button.style.marginTop = ".35rem"; field.insertAdjacentElement("afterend", button); }
+    button.onclick = () => {
+      if (activeRec) { activeRec.stop(); return; }
+      activeRec = new SR(); activeButton = button; activeRec.lang = S.lang === "en" ? "en-US" : "fr-FR"; activeRec.continuous = true; activeRec.interimResults = false;
+      activeRec.onresult = e => { const t = [...e.results].slice(e.resultIndex).map(r => r[0].transcript).join(" "); field.value = (field.value + " " + t).trim(); field.dispatchEvent(new Event("input", {bubbles:true})); };
+      activeRec.onerror = () => say("La dictée n’a pas fonctionné : vérifie l’autorisation du micro dans le navigateur.", "err");
+      activeRec.onend = () => { activeRec = null; if (activeButton) { activeButton.textContent = "Dicter"; delete activeButton.dataset.on; } activeButton = null; };
+      activeRec.start(); button.dataset.on = "1"; button.textContent = "Arrêter la dictée";
+    };
+  });
 }
 
 const withParams = u => u + (u.includes("?") ? "&" : "?") + (S.enq ? "enquete=" + S.enq + "&" : "") + "lang=" + S.lang;
@@ -374,9 +454,11 @@ async function startSurvey(account, service) {
   if (found.length) S.part = found[0];
   else if (canWrite()) S.part = await api("/items", "POST", {"o:resource_class": {"o:id": S.cl["artinq:Participant"]}, "o:is_public": true,
     "dcterms:title": lit("dcterms:title", account + " - " + service), "foaf:account": lit("foaf:account", account), "foaf:accountServiceHomepage": lit("foaf:accountServiceHomepage", service)});
+  if (S.part && (!Number.isInteger(Number(S.part["o:id"])) || Number(S.part["o:id"]) <= 0)) throw new Error("L’identifiant du participant est absent ou invalide.");
   $("#who").textContent = S.part ? "Participant : " + (S.part["o:title"] || account) + " (n° " + S.part["o:id"] + ")" : "Participant non enregistré : connecte-toi avec un compte autorisé à écrire.";
+  $("#title").value = account;
   $("#survey").hidden = false;
-  await loadEnquetes(); await loadExos();
+  await loadEnquetes(); await loadExos(); await load();
 }
 async function survey(account, service) {
   try { await startSurvey(account, service); }
@@ -388,11 +470,8 @@ async function loadEnquetes() {
   const sel = $("#enq"); sel.replaceChildren();
   const mine = it => S.part && (it["artinq:hasParticipant"] || []).some(v => Number(v.value_resource_id) === Number(S.part["o:id"]));
   const add = it => { const o = document.createElement("option"); o.value = it["o:id"]; o.textContent = it["o:title"]; sel.append(o); };
-  const mes = l.filter(mine); mes.forEach(add);
+  const mes = l.filter(mine); S.ownedEnqIds = new Set(mes.map(it => Number(it["o:id"]))); mes.forEach(add);
   const want = sessionStorage.getItem("artinq_enq");
-  if (want && !mes.some(i => String(i["o:id"]) === want)) {
-    try { const w = await api("/items/" + want); if (w && (w["@type"] || []).includes("artinq:Enquete")) add(w); } catch (e) { console.error(e); }
-  }
   if (!sel.options.length) { const o = document.createElement("option"); o.value = ""; o.textContent = L().noEnq; sel.append(o); }
   if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
   S.enq = sel.value ? Number(sel.value) : null;
@@ -414,6 +493,20 @@ $("#enqnew").onclick = async () => {
 async function loadExos() {
   const box = $("#exos"); box.textContent = "";
   const ex = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Exercice"], per_page: 100, sort_by: "title", sort_order: "asc"});
+  const exerciseKey = it => {
+    const n = val(it, "artinq:numero") || pick(it, "dcterms:title");
+    return String(n).replace(/^exercice\s*/i, "").trim().toLowerCase();
+  };
+  const parts = x => String(x).match(/\d+|[a-z]+/gi) || [String(x)];
+  ex.sort((a, b) => {
+    const A = parts(exerciseKey(a)), B = parts(exerciseKey(b));
+    for (let i=0;i<Math.max(A.length,B.length);i++) {
+      if (A[i] == null) return -1; if (B[i] == null) return 1;
+      const na = /^\d+$/.test(A[i]), nb = /^\d+$/.test(B[i]);
+      const c = na && nb ? Number(A[i])-Number(B[i]) : A[i].localeCompare(B[i], "fr"); if (c) return c;
+    }
+    return pick(a,"dcterms:title").localeCompare(pick(b,"dcterms:title"),"fr");
+  });
   const done = new Set();
   if (S.enq && S.p["dcterms:isPartOf"] && S.p["artinq:porteSur"]) {
     const rs = await api("/items", "GET", null, {"property[0][property]": S.p["dcterms:isPartOf"], "property[0][type]": "res", "property[0][text]": S.enq, per_page: 100});
@@ -427,6 +520,7 @@ async function loadExos() {
     const name = document.createElement("span"); name.textContent = pick(it, "dcterms:title");
     const ok = done.has(Number(it["o:id"]));
     const st = document.createElement("span"); st.textContent = ok ? L().done : L().todo; st.className = ok ? "ok" : "meta";
+    if (Number(it["o:id"]) === Number(S.ex11)) { name.textContent += " — Exercice actuel"; name.style.fontWeight = "700"; }
     row.append(name, st);
     const lk = it["artinq:aPourExemple"] && it["artinq:aPourExemple"][0] && it["artinq:aPourExemple"][0]["@id"];
     if (lk && /^https?:\/\//.test(lk)) { const a = document.createElement("a"); a.href = withParams(lk); a.target = "_blank"; a.rel = "noopener"; a.textContent = L().open; row.append(a); }
@@ -447,15 +541,15 @@ $("#login").onclick = async () => {
     S.auth = "local";
     await init(); await load();
     sessionStorage.setItem("omk", JSON.stringify({b: $("#base").value, i: $("#kid").value, c: $("#kcred").value, e: $("#omail").value}));
-    unlock(); setWriteMode(true);
+    unlock(); setWriteMode(false);
     $("#conn").open = false;
     await survey("omeka-" + await sha8($("#kid").value.trim()), "Omeka S");
-    say("Clés API validées : tu peux créer, modifier et supprimer.", "ok");
+    say("Clés API validées : lecture seule dans cette version. Pour créer, modifier ou supprimer avec contrôle de propriété, utilise Google, GitHub ou CAS.", "ok");
   } catch (e) { S.auth = null; lock(); setWriteMode(false); say("Tes clés sont valides, mais les réflexions n’ont pas pu être chargées : " + e.message, "err"); }
 };
 $("#logout").onclick = () => {
   sessionStorage.removeItem("omk"); $("#kid").value = ""; $("#kcred").value = ""; $("#omail").value = "";
-  S.auth = null; S.token = null; S.part = null; S.enq = null; $("#survey").hidden = true;
+  S.auth = null; S.token = null; S.part = null; S.enq = null; S.ownedEnqIds = new Set(); $("#survey").hidden = true;
   lock(); setWriteMode(false); S.ready = false; $("#list").innerHTML = '<p class="meta">Connectez-vous pour afficher les réflexions.</p>';
   $("#conn").open = true; say("Déconnecté.");
 };
@@ -485,7 +579,7 @@ $("#logout").onclick = () => {
       if (S.auth === "local") return;
       S.auth = (u.providerData[0] && u.providerData[0].providerId) || "firebase"; S.fb = u; setWriteMode(true);
       const nom = S.auth === "github.com" ? "GitHub" : "Google";
-      const compte = (nom === "GitHub" && u.reloadUserInfo && u.reloadUserInfo.screenName) || u.email || u.uid;
+      const compte = u.email || u.uid;
       unlock();
       try {
         if (!S.ready) await init();
@@ -497,6 +591,12 @@ $("#logout").onclick = () => {
   });
 })();
 
+// Onglets de consultation : l’enquête est indépendante des listes de réflexions.
+document.querySelectorAll("#view-tabs [data-view]").forEach(button => button.addEventListener("click", () => {
+  const target = button.dataset.view;
+  ["my-panel", "shared-panel", "survey"].forEach(id => { const el = $("#" + id); if (el) el.hidden = id !== target; });
+  document.querySelectorAll("#view-tabs [data-view]").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+}));
 // L’adresse de l’API est choisie automatiquement : Omeka local si la page est ouverte sur localhost, base commune sinon.
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t === b));
@@ -546,6 +646,9 @@ if (UP.get("lang")) sessionStorage.setItem("artinq_lang", UP.get("lang"));
 const savedLang = sessionStorage.getItem("artinq_lang");
 if (savedLang === "fr" || savedLang === "en") { S.lang = savedLang; $("#lang").value = savedLang; }
 resetForm(); applyLang();
+$("#survey").hidden = true;
+document.querySelector('#view-tabs [data-view="my-panel"]').setAttribute("aria-pressed", "true");
+$("#shared-panel").hidden = true;
 casReturn();
 </script>
 </body>
