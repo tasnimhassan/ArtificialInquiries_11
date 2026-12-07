@@ -215,7 +215,7 @@ function applyLang() {
 function setWriteMode(on) {
   document.querySelectorAll("#form input, #form select, #form textarea, #form button").forEach(el => el.disabled = !on);
   $("#enqnew").disabled = !on;
-  $("#writenote").textContent = on ? "" : "Lecture seule. Ajoute tes clés API (onglet Omeka S) pour enregistrer, modifier ou supprimer.";
+  $("#writenote").textContent = on ? "" : "Lecture seule : connecte-toi avec l’un des quatre modes pour enregistrer et gérer tes réflexions.";
 }
 const lock = () => { document.body.classList.add("locked"); $("#view-tabs").hidden = true; };
 const unlock = () => { document.body.classList.remove("locked"); $("#view-tabs").hidden = false; };
@@ -563,13 +563,13 @@ $("#logout").onclick = () => {
     const c = e && e.code;
     bar.textContent = c === "auth/popup-closed-by-user" ? "Fenêtre fermée avant la fin de la connexion." :
       c === "auth/unauthorized-domain" ? "Cette adresse n’est pas autorisée pour la connexion Google ou GitHub. Préviens l’administratrice du projet." :
-      "La connexion a échoué. Réessaie.";
+      "La connexion a échoué (" + (c || "erreur inconnue") + "). " + (e && e.message ? e.message : "Vérifie les fournisseurs activés dans Firebase et les domaines autorisés.");
   };
-  const go = prov => auth.signInWithPopup(prov).catch(fail);
+  const go = prov => auth.signInWithPopup(prov).catch(e => { console.error("Firebase sign-in", e); fail(e); });
   const ids = ["gh", "gg"];
   ids.forEach(i => $("#" + i).hidden = false);
-  $("#gh").onclick = () => go(new firebase.auth.GithubAuthProvider());
-  $("#gg").onclick = () => go(new firebase.auth.GoogleAuthProvider());
+  $("#gh").onclick = () => { const p = new firebase.auth.GithubAuthProvider(); p.addScope("read:user"); go(p); };
+  $("#gg").onclick = () => { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:"select_account"}); go(p); };
   $("#idout").onclick = () => auth.signOut();
   auth.onAuthStateChanged(async u => {
     ids.forEach(i => $("#" + i).hidden = !!u); $("#idout").hidden = !u;
@@ -619,12 +619,15 @@ async function casReturn() {
   const ticket = new URLSearchParams(location.search).get("ticket");
   if (!ticket) return;
   const service = location.origin + location.pathname;
-  history.replaceState(null, "", location.pathname);
+  const clean = new URL(location.href); clean.searchParams.delete("ticket");
+  history.replaceState(null, "", clean.pathname + clean.search);
   say("Vérification de ta connexion CAS Paris 8…");
   try {
-    const r = await fetch(WORKER + "/cas/validate?ticket=" + encodeURIComponent(ticket) + "&service=" + encodeURIComponent(service));
-    const d = await r.json();
-    if (!d.ok) throw new Error(d.message || "Le CAS a refusé la connexion.");
+    let r;
+    try { r = await fetch(WORKER + "/cas/validate?ticket=" + encodeURIComponent(ticket) + "&service=" + encodeURIComponent(service)); }
+    catch (networkError) { throw new Error("Impossible de joindre le relais Cloudflare. Vérifie l’URL du Worker et son déploiement."); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.message || ("Erreur du relais Cloudflare (HTTP " + r.status + ")."));
     S.auth = "cas"; S.token = d.token;
     await init(); await load(); unlock(); setWriteMode(true);
     $("#idstate").textContent = "Identité : CAS Paris 8 (" + d.user + ")";
