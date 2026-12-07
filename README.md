@@ -94,7 +94,7 @@ omk.sql                           export de la base locale (à ajouter après le
 Aucune clé API ni aucun mot de passe ne doit être publié dans ce dépôt. Les clés du projet sont des **secrets Cloudflare**.
 Les constantes `KEY_IDENTITY` et `KEY_CREDENTIAL` de `worker.js` doivent rester vides.
 
-Limite connue : pour GitHub, le jeton Firebase ne contient pas le nom d'utilisateur ; le Worker se fie alors à l'en-tête `X-Participant-Account` envoyé par la page. Google et CAS sont vérifiés par le jeton.
+
 
 ## 8. État d'avancement
 
