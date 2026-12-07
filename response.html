@@ -70,6 +70,7 @@ dialog#busy::backdrop{background:rgba(0,0,0,.35)}
 #survey[hidden],#shared-panel[hidden],#my-panel[hidden]{display:none}
 #view-tabs button[aria-pressed="true"]{background:var(--nav);color:var(--navink)}
 #form-panel{grid-column:1/-1}
+#form-panel[hidden]{display:none}
 #survey h3{font:600 1.05rem/1.3 Georgia,serif;margin:1rem 0 .4rem}
 .exo{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;padding:.5rem 0;border-top:1px solid var(--line)}
 .exo span:first-child{flex:1;min-width:10rem}
@@ -96,13 +97,12 @@ dialog#busy::backdrop{background:rgba(0,0,0,.35)}
     <h2>Connexion Omeka S</h2>
     <p class="lead">Saisis <strong>tes</strong> clés API Omeka (Omeka S → Utilisateurs → ton compte → Modifier → onglet « Clés API »).</p>
     <input id="base" type="hidden">
-    <label for="omail">Nom du compte Omeka S (utilisé comme titre)</label>
-    <input id="omail" autocomplete="username" placeholder="Nom d’utilisateur Omeka S" required>
+    <input id="omail" type="hidden">
     <label for="kid">key identity</label>
     <input id="kid" autocomplete="off">
     <label for="kcred">key credential</label>
     <input id="kcred" type="password" autocomplete="off">
-    <div class="row"><button class="main" id="login">Se connecter</button><button type="button" id="ro">Voir sans clés (lecture seule)</button><button id="logout">Se déconnecter</button></div>
+    <div class="row"><button class="main" id="login">Se connecter</button><button type="button" id="ro">Voir sans clés (lecture seule)</button><button id="logout" hidden>Se déconnecter</button></div>
   </div>
 
   <div id="p-gh" hidden>
@@ -147,7 +147,6 @@ dialog#busy::backdrop{background:rgba(0,0,0,.35)}
     <h2 id="ftitle">Nouvelle réflexion</h2>
     <p id="writenote" class="lead"></p>
     <form id="form" autocomplete="off">
-      <label for="title" data-i18n="l_title">Titre (automatique)</label><input id="title" readonly aria-readonly="true">
       <label for="type" data-i18n="l_type">Type</label>
       <select id="type"><option value="EVOLUTION" data-i18n="o_evo">Évolution</option><option value="CONSTANCE" data-i18n="o_con">Constance</option></select>
       <label for="question" data-i18n="l_question">Question</label><input id="question">
@@ -159,7 +158,7 @@ dialog#busy::backdrop{background:rgba(0,0,0,.35)}
     </form>
   </section>
   <section id="my-panel" hidden>
-    <h2>Mes réflexions (modification réservée à leur auteur)</h2>
+    <h2>Mes réflexions</h2>
     <div id="list"><p class="meta">Connectez-vous pour afficher vos réflexions.</p></div>
   </section>
   <section id="shared-panel" hidden>
@@ -183,18 +182,18 @@ const PROXY = (location.hostname !== "localhost" && !WORKER.includes("VOTRE")) ?
 const T = {
   fr: {h1: "Ex11 – Suivre les évolutions (Tracking Shifts)", intro: "Notez comment votre pratique des LLM a évolué et ce qui est resté constant. Chaque réponse est enregistrée comme un item « Réflexion » dans Omeka S.",
     l_title: "Titre", l_type: "Type", l_question: "Question", l_texte: "Votre réponse, avec des exemples précis", l_date: "Date de saisie", l_version: "Version",
-    o_evo: "Évolution", o_con: "Constance", h_list: "Réflexions de la base commune", h_survey: "Enquête en cours", l_enq: "Enquête", enqnew: "Nouvelle enquête", h_exos: "Exercices",
+    o_evo: "Évolution", o_con: "Constance", h_list: "Autres réflexions (consultation uniquement)", h_survey: "Enquête en cours", l_enq: "Enquête", enqnew: "Nouvelle enquête", h_exos: "Exercices",
     h_new: "Nouvelle réflexion", h_edit: "Modifier la réflexion ", save: "Enregistrer", save2: "Enregistrer les modifications", fresh: "Nouvelle réflexion",
     done: "Fait", todo: "À faire", open: "Ouvrir l’exercice", dict: "Dicter", dictStop: "Arrêter la dictée", noEnq: "Aucune enquête : crées-en une",
     Q: {EVOLUTION: "Comment votre pratique a-t-elle évolué ?", CONSTANCE: "Quels aspects de votre pratique sont restés constants ?"}},
   en: {h1: "Ex11 – Tracking Shifts", intro: "Note how your practice with LLMs has evolved and what has remained constant. Each answer is saved as a “Reflection” item in Omeka S.",
     l_title: "Title", l_type: "Type", l_question: "Question", l_texte: "Your answer, with specific examples", l_date: "Entry date", l_version: "Version",
-    o_evo: "Evolution", o_con: "Constancy", h_list: "Reflections in the shared database", h_survey: "Current survey", l_enq: "Survey", enqnew: "New survey", h_exos: "Exercises",
+    o_evo: "Evolution", o_con: "Constancy", h_list: "Other reflections (read-only)", h_survey: "Current survey", l_enq: "Survey", enqnew: "New survey", h_exos: "Exercises",
     h_new: "New reflection", h_edit: "Edit reflection ", save: "Save", save2: "Save changes", fresh: "New reflection",
     done: "Done", todo: "To do", open: "Open the exercise", dict: "Dictate", dictStop: "Stop dictation", noEnq: "No survey yet: create one",
     Q: {EVOLUTION: "How has your practice evolved?", CONSTANCE: "What aspects of your practice have remained consistent?"}}
 };
-const S = {p: {}, cl: {}, cls: 0, tpl: 0, editing: null, ready: false, token: null, fb: null, lang: "fr", part: null, enq: null, acct: null, ownedEnqIds: new Set(), concepts: [], pending: 0};
+const S = {p: {}, cl: {}, cls: 0, tpl: 0, editing: null, ready: false, token: null, fb: null, lang: "fr", part: null, enq: null, acct: null, ownedEnqIds: new Set(), ownedReflectionIds: new Set(), concepts: [], pending: 0, ex11: null};
 const L = () => T[S.lang];
 const allQ = () => Object.values(T.fr.Q).concat(Object.values(T.en.Q));
 const canWrite = () => ["cas", "github.com", "google.com", "firebase", "local"].includes(S.auth);
@@ -216,7 +215,7 @@ function applyLang() {
 function setWriteMode(on) {
   document.querySelectorAll("#form input, #form select, #form textarea, #form button").forEach(el => el.disabled = !on);
   $("#enqnew").disabled = !on;
-  $("#writenote").textContent = on ? "" : "Les réflexions des autres participants sont consultables uniquement. Tu peux modifier ou supprimer uniquement tes propres réflexions.";
+  $("#writenote").textContent = on ? "" : "Lecture seule. Ajoute tes clés API (onglet Omeka S) pour enregistrer, modifier ou supprimer.";
 }
 const lock = () => { document.body.classList.add("locked"); $("#view-tabs").hidden = true; };
 const unlock = () => { document.body.classList.remove("locked"); $("#view-tabs").hidden = false; };
@@ -318,10 +317,13 @@ const link = (term, id) => [{type: "resource", property_id: S.p[term], value_res
 function payload() {
   const o = {"o:resource_class": {"o:id": S.cls}, "o:resource_template": {"o:id": S.tpl}, "o:is_public": true};
   for (const [id, term] of Object.entries(FIELDS)) {
-    const v = id === "title" ? (S.acct?.title || S.acct?.service || S.acct?.account || "Participant") : $("#" + id).value.trim();
-    if (v && term) o[term] = [{type: "literal", property_id: S.p[term], "@value": v}];
+    if (id === "title" || !term) continue;
+    const v = $("#" + id).value.trim();
+    if (v) o[term] = [{type: "literal", property_id: S.p[term], "@value": v}];
   }
-  if (S.enq && S.p["dcterms:isPartOf"]) o["dcterms:isPartOf"] = link("dcterms:isPartOf", S.enq);
+  // Le titre vient du profil authentifié, jamais d'un champ saisi.
+  if (S.p["dcterms:title"] && S.acct?.title) o["dcterms:title"] = lit("dcterms:title", S.acct.title);
+  // L'exercice 11 reste associé à la réflexion sans imposer une enquête.
   if (S.ex11 && S.p["artinq:porteSur"]) o["artinq:porteSur"] = link("artinq:porteSur", S.ex11);
   return o;
 }
@@ -329,16 +331,30 @@ function payload() {
 // READ : distingue les réflexions personnelles (liées à une enquête du participant)
 // des réflexions consultables dans la base commune.
 async function load() {
-  const items = await api("/items", "GET", null, {resource_template_id: S.tpl, sort_by: "id", sort_order: "desc", per_page: 100});
-  const ownIds = S.ownedEnqIds || new Set();
+  // Rafraîchit le lien Participant -> Réflexions après chaque création, version ou suppression.
+  if (S.part && S.part["o:id"]) S.part = await api("/items/" + S.part["o:id"], "GET");
+  let items = [];
+  for (let page = 1; page <= 50; page++) {
+    const part = await api("/items", "GET", null, {resource_template_id: S.tpl, sort_by: "id", sort_order: "desc", per_page: 100, page});
+    items = items.concat(part);
+    if (part.length < 100) break;
+  }
+  const directIds = new Set((S.part?.["artinq:hasReflexion"] || []).map(v => Number(v.value_resource_id)).filter(Boolean));
+  S.ownedReflectionIds = directIds;
+  const legacyIds = S.ownedEnqIds || new Set();
   const suggestions = [...new Set(items.map(it => val(it, FIELDS.question)).filter(Boolean))].slice(0,100);
-  let dl = $("#question-suggestions"); if (!dl) { dl=document.createElement("datalist"); dl.id="question-suggestions"; $("#question").setAttribute("list",dl.id); document.body.append(dl); }
+  let dl = $("#question-suggestions");
+  if (!dl) { dl=document.createElement("datalist"); dl.id="question-suggestions"; $("#question").setAttribute("list",dl.id); document.body.append(dl); }
   dl.replaceChildren(); suggestions.forEach(v => { const o=document.createElement("option"); o.value=v; dl.append(o); });
-  const mine = items.filter(it => (it["dcterms:isPartOf"] || []).some(v => ownIds.has(Number(v.value_resource_id))));
+  const mine = items.filter(it =>
+    directIds.has(Number(it["o:id"])) ||
+    (it["dcterms:isPartOf"] || []).some(v => legacyIds.has(Number(v.value_resource_id)))
+  );
   const shared = items.filter(it => !mine.includes(it));
   renderReflections(mine, $("#list"), true);
   renderReflections(shared, $("#shared-list"), false);
 }
+
 function renderReflections(items, box, editable) {
   box.replaceChildren();
   if (!items.length) { const p = document.createElement("p"); p.className = "meta"; p.textContent = editable ? "Aucune réflexion personnelle pour l’instant." : "Aucune autre réflexion disponible."; box.append(p); return; }
@@ -361,7 +377,6 @@ function renderReflections(items, box, editable) {
 function edit(it) {
   S.editing = it["o:id"];
   for (const [id, term] of Object.entries(FIELDS)) if (id !== "title") $("#" + id).value = term ? val(it, term) : "";
-  $("#title").value = S.acct?.title || S.acct?.service || val(it, "dcterms:title");
   if (!$("#type").value) $("#type").value = "EVOLUTION";
   $("#ftitle").textContent = L().h_edit + S.editing;
   $("#save").textContent = L().save2;
@@ -374,19 +389,20 @@ async function newVersion(it) {
     const clone = {"o:resource_class":{"o:id":S.cls}, "o:resource_template":{"o:id":S.tpl}, "o:is_public":true};
     for (const [id, term] of Object.entries(FIELDS)) {
       if (!term) continue;
-      const value = id === "title" ? (S.acct?.title || S.acct?.service || val(it, term)) : (id === "version" ? String(current + 1) : val(it, term));
+      const value = id === "title" ? (S.acct?.title || val(it, term)) : (id === "version" ? String(current + 1) : val(it, term));
       if (value !== "") clone[term] = [{type:"literal", property_id:S.p[term], "@value":value}];
     }
-    const surveyRel = (it["dcterms:isPartOf"] || [])[0];
-    if (surveyRel && S.p["dcterms:isPartOf"]) clone["dcterms:isPartOf"] = [{type:"resource",property_id:S.p["dcterms:isPartOf"],value_resource_id:Number(surveyRel.value_resource_id)}];
-    if (S.ex11 && S.p["artinq:porteSur"]) clone["artinq:porteSur"] = link("artinq:porteSur", S.ex11);
+    const exerciseRel = (it["artinq:porteSur"] || [])[0];
+    if (exerciseRel) clone["artinq:porteSur"] = [exerciseRel];
+    else if (S.ex11 && S.p["artinq:porteSur"]) clone["artinq:porteSur"] = link("artinq:porteSur", S.ex11);
+    if (S.p["dcterms:title"] && S.acct?.title) clone["dcterms:title"] = lit("dcterms:title", S.acct.title);
     await api("/items", "POST", clone);
     say("Nouvelle version créée (version " + (current + 1) + ").", "ok"); await load();
   } catch(e) { say("Impossible de créer la nouvelle version : " + e.message, "err"); }
 }
 
 function resetForm() {
-  S.editing = null; $("#form").reset(); $("#title").value = S.acct?.title || S.acct?.service || "";
+  S.editing = null; $("#form").reset();
   $("#question").value = L().Q.EVOLUTION; $("#date").value = new Date().toISOString().slice(0, 10);
   $("#ftitle").textContent = L().h_new; $("#save").textContent = L().save;
 }
@@ -395,10 +411,6 @@ function resetForm() {
 $("#form").onsubmit = async ev => {
   ev.preventDefault();
   if (!S.ready) return say("Connectez-vous d’abord.", "err");
-  if (canWrite() && !S.enq) {
-    showView("survey");
-    return say("Choisis ou crée d’abord une enquête dans l’onglet « Enquête en cours » pour rattacher ta réflexion.", "err");
-  }
   try {
     if (S.editing) await api("/items/" + S.editing, "PUT", payload());
     else await api("/items", "POST", payload());
@@ -445,26 +457,46 @@ const withParams = u => u + (u.includes("?") ? "&" : "?") + (S.enq ? "enquete=" 
 const today = () => { const d = new Date(); return String(d.getDate()).padStart(2, "0") + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + d.getFullYear(); };
 async function sha8(s) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(d)].slice(0, 4).map(b => b.toString(16).padStart(2, "0")).join(""); }
 
-// Récupère le participant correspondant à la connexion, ou le crée
-async function startSurvey(account, service, displayTitle) {
-  if (!S.cl["artinq:Enquete"] || !S.cl["artinq:Participant"] || !S.p["artinq:login"]) { $("#survey").hidden = true; return; }
-  S.acct = {account, service, title: displayTitle || service || account}; S.part = null;
-  const found = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Participant"], "property[0][property]": S.p["artinq:login"], "property[0][type]": "eq", "property[0][text]": account, per_page: 50});
+// Prépare le participant à la connexion. La création d'une réflexion ne dépend pas d'une enquête.
+async function startAccount(account, service, displayTitle) {
+  S.acct = {account, service, title: displayTitle || account};
+  S.part = null;
+  const found = await api("/items", "GET", null, {
+    resource_class_id: S.cl["artinq:Participant"],
+    "property[0][property]": S.p["artinq:login"],
+    "property[0][type]": "eq",
+    "property[0][text]": account,
+    per_page: 50
+  });
   if (found.length) S.part = found[0];
-  else if (canWrite()) S.part = await api("/items", "POST", {"o:resource_class": {"o:id": S.cl["artinq:Participant"]}, "o:is_public": true,
-    "dcterms:title": lit("dcterms:title", account), "artinq:login": lit("artinq:login", account)});
-  if (S.part && (!Number.isInteger(Number(S.part["o:id"])) || Number(S.part["o:id"]) <= 0)) throw new Error("L’identifiant du participant est absent ou invalide.");
-  $("#who").textContent = S.part ? "Participant : " + (S.part["o:title"] || account) + " (n° " + S.part["o:id"] + ")" : "Participant non enregistré : connecte-toi avec un compte autorisé à écrire.";
-  $("#title").value = S.acct.title;
-  await loadEnquetes(); await loadExos(); await load();
+  else if (canWrite()) S.part = await api("/items", "POST", {
+    "o:resource_class": {"o:id": S.cl["artinq:Participant"]},
+    "o:is_public": true,
+    "dcterms:title": lit("dcterms:title", S.acct.title),
+    "artinq:login": lit("artinq:login", account)
+  });
+  if (S.part && (!Number.isInteger(Number(S.part["o:id"])) || Number(S.part["o:id"]) <= 0))
+    throw new Error("L’identifiant du participant est absent ou invalide.");
+  // Compatibilité : les anciennes réflexions liées à une enquête restent reconnues.
+  if (S.cl["artinq:Enquete"]) await loadEnquetes();
+  await load();
+  $("#who").textContent = S.part ? "Connecté : " + S.acct.title : "Connecté en lecture seule : " + S.acct.title;
+  $("#logout").hidden = false;
+  showView("create");
 }
 async function survey(account, service, displayTitle) {
-  try { await startSurvey(account, service, displayTitle); }
-  catch (e) { console.error(e); $("#who").textContent = "L’enquête n’a pas pu être chargée : " + e.message; throw e; }
+  try { await startAccount(account, service, displayTitle); }
+  catch (e) { console.error(e); say("La connexion est établie, mais le profil n’a pas pu être préparé : " + e.message, "err"); throw e; }
 }
 
 async function loadEnquetes() {
-  const l = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Enquete"], per_page: 100, sort_by: "id", sort_order: "desc"});
+  if (!S.cl["artinq:Enquete"]) { S.ownedEnqIds = new Set(); return; }
+  let l = [];
+  for (let page = 1; page <= 50; page++) {
+    const part = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Enquete"], per_page: 100, sort_by: "id", sort_order: "desc", page});
+    l = l.concat(part);
+    if (part.length < 100) break;
+  }
   const sel = $("#enq"); sel.replaceChildren();
   const mine = it => S.part && (it["artinq:hasParticipant"] || []).some(v => Number(v.value_resource_id) === Number(S.part["o:id"]));
   const add = it => { const o = document.createElement("option"); o.value = it["o:id"]; o.textContent = it["o:title"]; sel.append(o); };
@@ -490,38 +522,42 @@ $("#enqnew").onclick = async () => {
 // Exercices faits ou à faire pour la personne (une passation « réalisée par » le participant « porte sur » l’exercice)
 async function loadExos() {
   const box = $("#exos"); box.textContent = "";
-  const ex = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Exercice"], per_page: 100, sort_by: "title", sort_order: "asc"});
-  const exerciseKey = it => {
-    const n = val(it, "artinq:numero") || pick(it, "dcterms:title");
-    return String(n).replace(/^exercice\s*/i, "").trim().toLowerCase();
-  };
-  const parts = x => String(x).match(/\d+|[a-z]+/gi) || [String(x)];
+  let ex = [];
+  for (let page = 1; page <= 50; page++) {
+    const part = await api("/items", "GET", null, {resource_class_id: S.cl["artinq:Exercice"], per_page: 100, page});
+    ex = ex.concat(part);
+    if (part.length < 100) break;
+  }
+  const exerciseKey = it => String(val(it, "artinq:numero") || pick(it, "dcterms:title") || it["o:title"] || "")
+    .replace(/^exercice\s*/i, "").trim();
   ex.sort((a, b) => {
-    const A = parts(exerciseKey(a)), B = parts(exerciseKey(b));
-    for (let i=0;i<Math.max(A.length,B.length);i++) {
-      if (A[i] == null) return -1; if (B[i] == null) return 1;
-      const na = /^\d+$/.test(A[i]), nb = /^\d+$/.test(B[i]);
-      const c = na && nb ? Number(A[i])-Number(B[i]) : A[i].localeCompare(B[i], "fr"); if (c) return c;
-    }
-    return pick(a,"dcterms:title").localeCompare(pick(b,"dcterms:title"),"fr");
+    const c = exerciseKey(a).localeCompare(exerciseKey(b), "fr", {numeric:true, sensitivity:"base"});
+    return c || pick(a,"dcterms:title").localeCompare(pick(b,"dcterms:title"),"fr");
   });
   const done = new Set();
   if (S.enq && S.p["dcterms:isPartOf"] && S.p["artinq:porteSur"]) {
-    const rs = await api("/items", "GET", null, {"property[0][property]": S.p["dcterms:isPartOf"], "property[0][type]": "res", "property[0][text]": S.enq, per_page: 100});
+    const rs = await api("/items", "GET", null, {
+      "property[0][property]": S.p["dcterms:isPartOf"], "property[0][type]": "res",
+      "property[0][text]": S.enq, per_page: 100
+    });
     rs.forEach(r => (r["artinq:porteSur"] || []).forEach(v => done.add(Number(v.value_resource_id))));
   }
-  const e11 = ex.find(it => /\b11\b/.test(it["o:title"]));
-  S.ex11 = e11 ? e11["o:id"] : 30;
-  if (!ex.length) { box.innerHTML = '<p class="meta">Aucun exercice trouvé.</p>'; return; }
+  const e11 = ex.find(it => /^11(?:\D|$)/.test(exerciseKey(it)));
+  S.ex11 = e11 ? e11["o:id"] : null;
+  if (!ex.length) { const p=document.createElement("p"); p.className="meta"; p.textContent="Aucun exercice trouvé."; box.append(p); return; }
   ex.forEach(it => {
     const row = document.createElement("div"); row.className = "exo";
-    const name = document.createElement("span"); name.textContent = pick(it, "dcterms:title");
+    const name = document.createElement("span");
+    const number = val(it, "artinq:numero");
+    name.textContent = (number ? number + " — " : "") + pick(it, "dcterms:title");
     const ok = done.has(Number(it["o:id"]));
     const st = document.createElement("span"); st.textContent = ok ? L().done : L().todo; st.className = ok ? "ok" : "meta";
     if (Number(it["o:id"]) === Number(S.ex11)) { name.textContent += " — Exercice actuel"; name.style.fontWeight = "700"; }
     row.append(name, st);
     const lk = it["artinq:aPourExemple"] && it["artinq:aPourExemple"][0] && it["artinq:aPourExemple"][0]["@id"];
-    if (lk && /^https?:\/\//.test(lk)) { const a = document.createElement("a"); a.href = withParams(lk); a.target = "_blank"; a.rel = "noopener"; a.textContent = L().open; row.append(a); }
+    if (lk && /^https?:\/\//.test(lk)) {
+      const a = document.createElement("a"); a.href = withParams(lk); a.target = "_blank"; a.rel = "noopener"; a.textContent = L().open; row.append(a);
+    }
     box.append(row);
   });
 }
@@ -529,72 +565,124 @@ async function loadExos() {
 // ---------- Connexion par clés API ----------
 $("#login").onclick = async () => {
   if (!$("#kid").value.trim() || !$("#kcred").value.trim()) return say("Renseigne tes deux clés API pour te connecter.", "err");
-  if (!$("#omail").value.trim()) return say("Renseigne ton nom d’utilisateur Omeka S : il sera utilisé comme titre de tes réflexions.", "err");
   say("Vérification de tes clés…");
-  try { await api("/properties", "GET", null, {per_page: 1}); } // vérifie les clés sans exiger le droit de lister les utilisateurs
+  let omekaUser;
+  try { omekaUser = await api("/users/me", "GET"); }
   catch (e) {
     S.auth = null; lock(); setWriteMode(false);
-    return say(e.status === 401 || e.status === 403 ? "Clés API refusées. Vérifie ton key identity et ton key credential." : "Connexion impossible : " + e.message, "err");
+    return say(e.status === 401 || e.status === 403 ? "Clés API refusées. Vérifie ton key identity et ton key credential." : "Impossible de récupérer ton nom Omeka. L’API /users/me doit être disponible (module Guest) et tes clés valides. Détail : " + e.message, "err");
   }
+  const omekaProfile = omekaUser && (omekaUser.data?.user || omekaUser.data || omekaUser);
+  const omekaName = omekaProfile && (omekaProfile["o:name"] || omekaProfile.name || omekaProfile.username);
+  if (!omekaName) return say("Le profil Omeka ne contient pas de nom de compte (o:name).", "err");
   try {
     S.auth = "local";
-    await init(); await load();
-    sessionStorage.setItem("omk", JSON.stringify({b: $("#base").value, i: $("#kid").value, c: $("#kcred").value, e: $("#omail").value}));
+    await init();
+    sessionStorage.setItem("omk", JSON.stringify({b: $("#base").value, i: $("#kid").value, c: $("#kcred").value}));
     unlock(); setWriteMode(true);
     $("#conn").open = false;
-    const omekaName = $("#omail").value.trim() || "Omeka S";
     await survey("omeka-" + await sha8($("#kid").value.trim()), "Omeka S", omekaName);
-    showView("create");
-    say("Connecté avec Omeka S : tu peux créer tes réflexions et gérer uniquement celles qui t’appartiennent.", "ok");
-  } catch (e) { S.auth = null; lock(); setWriteMode(false); say("Tes clés sont valides, mais les réflexions n’ont pas pu être chargées : " + e.message, "err"); }
+    say("Connecté avec Omeka S : tes réflexions sont indépendantes des enquêtes.", "ok");
+  } catch (e) { S.auth = null; lock(); setWriteMode(false); say("Tes clés sont valides, mais le profil ou les réflexions n’ont pas pu être chargés : " + e.message, "err"); }
 };
 $("#logout").onclick = () => {
   sessionStorage.removeItem("omk"); $("#kid").value = ""; $("#kcred").value = ""; $("#omail").value = "";
   S.auth = null; S.token = null; S.part = null; S.enq = null; S.ownedEnqIds = new Set(); $("#survey").hidden = true;
   lock(); setWriteMode(false); S.ready = false; $("#list").innerHTML = '<p class="meta">Connectez-vous pour afficher les réflexions.</p>';
-  $("#conn").open = true; say("Déconnecté.");
+  $("#conn").open = true; $("#logout").hidden = true;
+  $("#form-panel").hidden = true; $("#my-panel").hidden = true; $("#shared-panel").hidden = true; $("#survey").hidden = true;
+  S.acct = null; S.ownedReflectionIds = new Set();
+  say("Déconnecté.");
 };
 
-// Identité : Google et GitHub via Firebase Authentication
+// Identité : Google et GitHub via Firebase Authentication.
 (function () {
   const bar = $("#idstate");
-  if (typeof firebase === "undefined" || !FIREBASE_CONFIG.apiKey) { bar.textContent = "Identité : connexion Google et GitHub non configurée, seule la connexion par clés Omeka S est active."; return; }
+  if (typeof firebase === "undefined" || !FIREBASE_CONFIG.apiKey) {
+    bar.textContent = "Identité : connexion Google et GitHub non configurée.";
+    return;
+  }
   firebase.initializeApp(FIREBASE_CONFIG);
   const auth = firebase.auth();
+  let signingIn = false;
   const fail = e => {
     const c = e && e.code;
     bar.textContent = c === "auth/popup-closed-by-user" ? "Fenêtre fermée avant la fin de la connexion." :
-      c === "auth/unauthorized-domain" ? "Cette adresse n’est pas autorisée pour la connexion Google ou GitHub. Préviens l’administratrice du projet." :
-      "La connexion a échoué. Réessaie.";
+      c === "auth/unauthorized-domain" ? "Cette adresse n’est pas autorisée pour la connexion Google ou GitHub." :
+      "La connexion a échoué : " + (e.message || c || "réessaie.");
   };
-  const go = prov => auth.signInWithPopup(prov).catch(fail);
-  const ids = ["gh", "gg"];
-  ids.forEach(i => $("#" + i).hidden = false);
-  $("#gh").onclick = () => go(new firebase.auth.GithubAuthProvider());
-  $("#gg").onclick = () => go(new firebase.auth.GoogleAuthProvider());
+  ["gh", "gg"].forEach(i => $("#" + i).hidden = false);
+  async function finishFirebase(result, providerId) {
+    const u = result.user;
+    const account = u.email || u.uid;
+    let title;
+    if (providerId === "github.com") {
+      title = result.additionalUserInfo?.username;
+      if (!title) {
+        try {
+          const credential = firebase.auth.GithubAuthProvider.credentialFromResult(result);
+          if (credential?.accessToken) {
+            const profileResponse = await fetch("https://api.github.com/user", {
+              headers: {Authorization:"Bearer " + credential.accessToken, Accept:"application/vnd.github+json"}
+            });
+            if (profileResponse.ok) title = (await profileResponse.json()).login;
+          }
+        } catch (e) { console.warn("Nom GitHub indisponible via l’API :", e); }
+      }
+      title = title || (u.providerData || []).find(p => p.providerId === "github.com")?.displayName || u.displayName || account;
+    } else {
+      title = u.displayName || (u.email ? u.email.split("@")[0] : account);
+    }
+    sessionStorage.setItem("artinq_profile_" + u.uid, title);
+    S.auth = providerId; S.fb = u; bar.textContent = "Identité : " + title;
+    if (!S.ready) await init();
+    unlock(); setWriteMode(true);
+    $("#conn").open = false;
+    await survey(account, providerId === "github.com" ? "GitHub" : "Google", title);
+    say("Connecté avec " + (providerId === "github.com" ? "GitHub" : "Google") + " : " + title, "ok");
+  }
+  async function connect(provider, providerId) {
+    signingIn = true;
+    try {
+      const result = await auth.signInWithPopup(provider);
+      await finishFirebase(result, providerId);
+    } catch (e) { fail(e); say("Connexion impossible : " + (e.message || e.code), "err"); }
+    finally { signingIn = false; }
+  }
+  $("#gh").onclick = () => {
+    const p = new firebase.auth.GithubAuthProvider(); p.addScope("read:user");
+    connect(p, "github.com");
+  };
+  $("#gg").onclick = () => {
+    const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:"select_account"});
+    connect(p, "google.com");
+  };
   $("#idout").onclick = () => auth.signOut();
   auth.onAuthStateChanged(async u => {
-    ids.forEach(i => $("#" + i).hidden = !!u); $("#idout").hidden = !u;
-    bar.textContent = u ? "Identité : " + (u.displayName || u.email || "connecté") : "Identité : non connecté.";
-    if (u) {
-      if (S.auth === "local") return;
-      const providerData = (u.providerData || []).find(p => p.providerId === "github.com" || p.providerId === "google.com");
-      S.auth = providerData ? providerData.providerId : "firebase"; S.fb = u; setWriteMode(true);
-      const nom = S.auth === "github.com" ? "GitHub" : "Google";
-      const compte = u.email || u.uid;
-      unlock();
-      try {
-        if (!S.ready) await init();
-        $("#conn").open = false;
-        await survey(compte, nom, nom);
-        showView("create");
-        say("Connecté avec " + nom + " : tu peux créer tes réflexions et gérer uniquement celles qui t’appartiennent.", "ok");
-      } catch (e) { $("#conn").open = true; say("Connecté avec " + nom + ", mais les réflexions n’ont pas pu être chargées : " + e.message, "err"); }
-    } else { S.fb = null; if (!["local", "cas", "readonly"].includes(S.auth)) { S.auth = null; lock(); setWriteMode(false); } }
+    $("#idout").hidden = !u;
+    if (!u) {
+      S.fb = null;
+      if (!["local","cas","readonly"].includes(S.auth)) { S.auth = null; lock(); setWriteMode(false); $("#logout").hidden = true; }
+      return;
+    }
+    if (signingIn) return;
+    const pd = (u.providerData || []).find(p => p.providerId === "github.com" || p.providerId === "google.com");
+    if (!pd) return;
+    const providerId = pd.providerId;
+    const title = sessionStorage.getItem("artinq_profile_" + u.uid) ||
+      (providerId === "github.com" ? pd.displayName || u.displayName : u.displayName) ||
+      u.email?.split("@")[0] || u.uid;
+    S.auth = providerId; S.fb = u; bar.textContent = "Identité : " + title;
+    try {
+      if (!S.ready) await init();
+      unlock(); setWriteMode(true);
+      $("#conn").open = false;
+      await survey(u.email || u.uid, providerId === "github.com" ? "GitHub" : "Google", title);
+    } catch(e) { say("Connexion établie, mais chargement impossible : " + e.message, "err"); }
   });
 })();
 
-// Trois espaces après connexion : création, consultation des réflexions, enquête.
+// Trois espaces après connexion : création, consultation et enquête.
 function showView(target) {
   $("#form-panel").hidden = target !== "create";
   $("#my-panel").hidden = target !== "view";
@@ -604,11 +692,14 @@ function showView(target) {
     b.setAttribute("aria-pressed", String(b.dataset.view === target));
     b.classList.toggle("main", b.dataset.view === target);
   });
-  if (target === "survey" && S.ready) loadExos().catch(e => say("Impossible de charger les exercices : " + e.message, "err"));
+  if (target === "survey" && S.ready) {
+    loadEnquetes().then(() => loadExos()).catch(e => say("Impossible de charger l’enquête : " + e.message, "err"));
+  }
 }
 document.querySelectorAll("#view-tabs [data-view]").forEach(button =>
   button.addEventListener("click", () => showView(button.dataset.view))
 );
+
 // L’adresse de l’API est choisie automatiquement : Omeka local si la page est ouverte sur localhost, base commune sinon.
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t === b));
@@ -622,8 +713,9 @@ $("#ro").onclick = async () => {
   say("Chargement des réflexions…");
   try {
     S.auth = "readonly"; await init(); await load();
+    S.acct = {account:"anonymous", service:"Lecture seule", title:"Visiteur"};
     unlock(); setWriteMode(false); $("#conn").open = false; showView("view");
-    say("Lecture seule : tu peux consulter les réflexions, mais aucune modification n’est autorisée.", "ok");
+    say("Lecture seule : les réflexions sont consultables, sans modification.", "ok");
   } catch (e) { S.auth = null; lock(); say("Impossible d’afficher les réflexions : " + e.message, "err"); }
 };
 
@@ -639,21 +731,20 @@ async function casReturn() {
     const d = await r.json();
     if (!d.ok) throw new Error(d.message || "Le CAS a refusé la connexion.");
     S.auth = "cas"; S.token = d.token;
-    await init(); await load(); unlock(); setWriteMode(true);
+    await init(); unlock(); setWriteMode(true);
     $("#idstate").textContent = "Identité : CAS Paris 8 (" + d.user + ")";
     $("#conn").open = false;
-    await survey(d.user, "Paris 8", "Paris 8");
-    showView("create");
-    say("Connecté avec Paris 8 : tu peux créer tes réflexions et gérer uniquement celles qui t’appartiennent.", "ok");
+    await survey(d.user, "Paris 8", d.user);
+    say("Connecté avec Paris 8 : " + d.user, "ok");
   } catch (e) { S.auth = null; S.token = null; lock(); say("Connexion CAS Paris 8 impossible : " + e.message, "err"); }
 }
 
 lock(); setWriteMode(false);
-$("#view-tabs").hidden = true;
+$("#view-tabs").hidden = true; $("#logout").hidden = true;
 $("#form-panel").hidden = true; $("#my-panel").hidden = true; $("#shared-panel").hidden = true; $("#survey").hidden = true;
 $("#base").value = location.hostname === "localhost" ? "http://localhost/omeka-s-4.2.1/omeka-s/api" : "https://humanum-p8.fr/omk_artificialinquiries/api";
 
-try { const s = JSON.parse(sessionStorage.getItem("omk") || "null"); if (s) { $("#kid").value = s.i; $("#kcred").value = s.c; $("#omail").value = s.e || ""; $("#login").click(); } } catch (e) {}
+try { const s = JSON.parse(sessionStorage.getItem("omk") || "null"); if (s) { $("#kid").value = s.i; $("#kcred").value = s.c; $("#omail").value = ""; $("#login").click(); } } catch (e) {}
 // Convention de la classe : ?enquete=<id>&lang=<fr|en> dans l’adresse (conservés pendant la connexion CAS)
 const UP = new URLSearchParams(location.search);
 if (UP.get("enquete")) sessionStorage.setItem("artinq_enq", UP.get("enquete"));
@@ -662,8 +753,7 @@ const savedLang = sessionStorage.getItem("artinq_lang");
 if (savedLang === "fr" || savedLang === "en") { S.lang = savedLang; $("#lang").value = savedLang; }
 resetForm(); applyLang();
 $("#survey").hidden = true;
-document.querySelector('#view-tabs [data-view="create"]').setAttribute("aria-pressed", "true");
-$("#shared-panel").hidden = true;
+$("#form-panel").hidden = true; $("#my-panel").hidden = true; $("#shared-panel").hidden = true;
 casReturn();
 </script>
 </body>
