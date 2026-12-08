@@ -78,7 +78,6 @@ resource-template/                7 modèles de la base locale
 resource-template-commun/         6 modèles importés dans la base commune
 response.html                     page CRUD (GitHub Pages)
 worker.js                         relais Cloudflare (sans aucune clé)
-docs/                             issue et messages de coordination
 omk.sql                           export de la base locale (à ajouter après les tests)
 ```
 
